@@ -1,96 +1,96 @@
-import axios from "axios";
-import React, { createContext, useContext, useState } from "react";
+import { useContext, useState } from "react";
 import toast from "react-hot-toast";
-
-import { userDataContext } from "./UserContext";
-import { authDataContext } from "./Authcontext";
-import { ListingDataContext } from "./ListingContext";
 import { useNavigate } from "react-router-dom";
-
-export const bookingDataContext = createContext();
+import axiosClient, { getApiErrorMessage } from "../api/axiosClient";
+import { bookingDataContext, userDataContext } from "./contexts";
 
 export default function Bookingcontext({ children }) {
-  let navigate = useNavigate();
+  const navigate = useNavigate();
+  const { getCurrentUser } = useContext(userDataContext);
 
-  let [checkIn, setCheckIn] = useState("");
-  let [checkOut, setCheckOut] = useState("");
-  let [total, setTotal] = useState(0);
-  let [night, setNight] = useState(0);
-  let [bookingData, setBookingData] = useState([]);
-  let [booking, setBooking] = useState(false);
+  const [checkIn, setCheckIn] = useState("");
+  const [checkOut, setCheckOut] = useState("");
+  const [guestsCount, setGuestsCount] = useState(1);
+  const [pricingModel, setPricingModel] = useState("nightly");
+  const [total, setTotal] = useState(0);
+  const [night, setNight] = useState(0);
+  const [bookingData, setBookingData] = useState(null);
+  const [booking, setBooking] = useState(false);
 
-  let { serverUrl } = useContext(authDataContext);
-  let { getCurrentUser } = useContext(userDataContext);
-  let { getListing, cardDetails } = useContext(ListingDataContext);
-
-  const handleBooking = async (id) => {
+  const createBookingHold = async ({
+    listingId,
+    checkIn: inDate,
+    checkOut: outDate,
+    guestsCount: guests,
+    pricingModel: model,
+  }) => {
     setBooking(true);
-    if (cardDetails?.isBooked) {
-      toast.error("This property is already booked");
-      navigate("/");
-      return;
-    }
     try {
-      let result = await axios.post(
-        serverUrl + `/api/booking/create/${id}`,
-        {
-          checkIn,
-          checkOut,
-          totalRent: total,
-        },
-        
-        { withCredentials: true },
-      );
-
-      await getCurrentUser();
-      await getListing();
-      console.log(result.data.booking);
-      setBookingData(result.data.booking);
-      toast.success("Booking Added successfully");
-      navigate("/Booked");
-      setBooking(false);
-    } catch (error) {
-      console.log(error.response.data);
-      console.log(error.response.status);
-      setBookingData(null);
-      setBooking(false);
-    }
-  };
-
-  const cancelBookings = async (id) => {
-    try {
-      let result = await axios.delete(serverUrl + `/api/booking/cancel/${id}`, {
-        withCredentials: true,
+      const result = await axiosClient.post("/bookings", {
+        listingId,
+        checkIn: inDate,
+        checkOut: outDate,
+        guestsCount: Number(guests || 1),
+        pricingModel: model,
       });
-      await getCurrentUser();
-      await getListing();
-      console.log(result.data);
-      toast.success("Booking Canceled successfully");
-      navigate("/");
+      setBookingData(result.data.booking);
+      toast.success("Dates held for 15 minutes. Complete simulated payment to confirm.");
+      navigate(`/checkout/${result.data.booking._id}`);
+      return result.data.booking;
     } catch (error) {
-      console.log(`Cancel Booking ${error}`);
+      toast.error(getApiErrorMessage(error, "Could not create reservation hold"));
+      return null;
+    } finally {
+      setBooking(false);
     }
   };
 
-  let value = {
+  const cancelBookings = async (bookingId, reason = "Cancelled by user") => {
+    try {
+      const res = await axiosClient.patch(`/bookings/${bookingId}/cancel`, { reason });
+      await getCurrentUser();
+      toast.success("Booking cancelled");
+      return res.data.booking;
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Failed to cancel booking"));
+      return null;
+    }
+  };
+
+  const releaseHold = async (bookingId) => {
+    try {
+      const res = await axiosClient.patch(`/bookings/${bookingId}/release`);
+      toast.success("Reservation hold released");
+      return res.data.booking;
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Failed to release hold"));
+      return null;
+    }
+  };
+
+  const value = {
     checkIn,
     setCheckIn,
     checkOut,
     setCheckOut,
+    guestsCount,
+    setGuestsCount,
+    pricingModel,
+    setPricingModel,
     total,
     setTotal,
     night,
     setNight,
     bookingData,
     setBookingData,
-    handleBooking,
-    cancelBookings,
     booking,
     setBooking,
+    createBookingHold,
+    cancelBookings,
+    releaseHold,
   };
+
   return (
-    <bookingDataContext.Provider value={value}>
-      {children}
-    </bookingDataContext.Provider>
+    <bookingDataContext.Provider value={value}>{children}</bookingDataContext.Provider>
   );
 }

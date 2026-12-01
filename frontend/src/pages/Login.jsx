@@ -1,153 +1,126 @@
-import { React, useState, useContext } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import axios from "axios";
-
-import Navbar from "../components/Navbar";
-import { authDataContext } from "../context/Authcontext";
-
-//react icons
-import { FaUser } from "react-icons/fa";
+import { useContext, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+import { z } from "zod";
 import { MdOutlineAlternateEmail } from "react-icons/md";
 import { FaLock } from "react-icons/fa6";
-import { IoMdEyeOff } from "react-icons/io";
-import { IoMdEye } from "react-icons/io";
-import { userDataContext } from "../context/UserContext";
+import { IoMdEye, IoMdEyeOff } from "react-icons/io";
+import Navbar from "../components/Navbar";
+import axiosClient, { getApiErrorMessage } from "../api/axiosClient";
+import { authDataContext, userDataContext } from "../context/contexts";
+
+const loginSchema = z.object({
+  email: z.string().trim().email("Valid email address is required"),
+  password: z.string().min(1, "Password is required"),
+});
 
 function Login() {
-  const { serverUrl, loading, setloading } = useContext(authDataContext);
-
-  const { UserData, setUserData } = useContext(userDataContext);
+  const { loading, setloading } = useContext(authDataContext);
+  const { setUserData } = useContext(userDataContext);
   const navigate = useNavigate();
+  const location = useLocation();
 
-  //react hook
-  let [show, setshow] = useState(false);
-  let [email, setEmail] = useState("");
-  let [password, setPassword] = useState("");
+  const [show, setshow] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
   const handleLogin = async (e) => {
+    e.preventDefault();
+    const parsed = loginSchema.safeParse({ email, password });
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message || "Invalid credentials");
+      return;
+    }
+
     setloading(true);
     try {
-      e.preventDefault();
-      let result = await axios.post(
-        serverUrl + "/api/auth/login",
-        {
-          email,
-          password,
-        },
-        { withCredentials: true },
-      );
-      setloading(false);
+      const result = await axiosClient.post("/auth/login", parsed.data);
       setUserData(result.data);
-      navigate("/");
-      console.log(result.data);
+      toast.success("Welcome back");
+      const redirectTo = location.state?.from?.pathname || "/";
+      navigate(redirectTo, { replace: true });
     } catch (error) {
+      toast.error(getApiErrorMessage(error, "Login failed"));
+    } finally {
       setloading(false);
-      console.log(error);
     }
   };
 
   return (
-    <>
-      <Navbar />
-
-      <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100 pt-[330px] sm:pt-[230px] md:pt-[190px] lg:pt-[180px]">
-        <div className="flex w-full overflow-hidden bg-white shadow-2xl max-w-7xl rounded-2xl">
-          
-          {/* Image Section - Hidden on mobile */}
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+      <Navbar showCategories={false} />
+      <div className="flex items-center justify-center px-4 py-12">
+        <div className="flex w-full max-w-4xl overflow-hidden bg-white shadow-2xl rounded-2xl">
           <div className="relative hidden md:block md:w-1/2">
-            <div className="absolute inset-0 bg-[url('/bg1.jpg')] bg-cover bg-center"></div>
-            <div className="absolute inset-0 bg-gradient-to-r from-black/50 to-black/30">
-              <div className="flex flex-col items-center justify-center h-full p-8 text-center">
-                <h1 className="mb-4 text-3xl font-bold text-white lg:text-4xl">
-                  Welcome Back to BookMyStay
-                </h1>
-              </div>
+            <div className="absolute inset-0 bg-[url('/bg1.jpg')] bg-cover bg-center" />
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center bg-black/45">
+              <h1 className="text-3xl font-bold text-white">Welcome Back to BookMyStay</h1>
+              <p className="mt-2 text-sm text-white/90">Sign in to manage bookings and stays</p>
             </div>
           </div>
 
-          {/* Form Section */}
-          <div className="w-full md:w-1/2">
-            <div className="h-2 bg-gradient-to-r from-blue-600 to-blue-800"></div>
-
-            <div className="p-5 sm:p-8 md:p-10">
-              <div className="mb-8 text-center">
-                <h2 className="text-2xl font-bold text-gray-800 sm:text-3xl">
-                  Login to Your Account
-                </h2>
+          <div className="w-full p-6 sm:p-10 md:w-1/2">
+            <h2 className="mb-6 text-2xl font-bold text-center text-gray-800">
+              Login to Your Account
+            </h2>
+            <form className="space-y-4" onSubmit={handleLogin}>
+              <div>
+                <label className="block mb-1 text-sm font-semibold text-gray-700">Email</label>
+                <div className="relative">
+                  <MdOutlineAlternateEmail className="absolute text-gray-400 -translate-y-1/2 left-3 top-1/2" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter your email"
+                    className="w-full py-2.5 pl-10 pr-4 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400"
+                  />
+                </div>
               </div>
 
-              <form className="space-y-5" onSubmit={handleLogin}>
-                <div className="space-y-2">
-                  <label className="block text-sm font-semibold text-gray-700">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <MdOutlineAlternateEmail className="absolute text-gray-400 transform -translate-y-1/2 left-3 top-1/2" />
-                    <input
-                      type="email"
-                      placeholder="Enter your email"
-                      className="w-full py-3 pl-10 pr-4 transition-all duration-300 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200"
-                      required
-                      onChange={(e) => setEmail(e.target.value)}
-                      value={email}
-                    />
-                  </div>
+              <div>
+                <label className="block mb-1 text-sm font-semibold text-gray-700">Password</label>
+                <div className="relative">
+                  <FaLock className="absolute text-gray-400 -translate-y-1/2 left-3 top-1/2" />
+                  <input
+                    type={show ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full py-2.5 pl-10 pr-10 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400"
+                  />
+                  <button
+                    type="button"
+                    aria-label={show ? "Hide password" : "Show password"}
+                    onClick={() => setshow((prev) => !prev)}
+                    className="absolute text-gray-500 -translate-y-1/2 right-3 top-1/2"
+                  >
+                    {show ? <IoMdEye /> : <IoMdEyeOff />}
+                  </button>
                 </div>
+              </div>
 
-                <div className="space-y-2">
-                  <label className="block text-sm font-semibold text-gray-700">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <FaLock className="absolute text-gray-400 transform -translate-y-1/2 left-3 top-1/2" />
-                    <input
-                      type={show ? "text" : "password"}
-                      placeholder="Enter your password"
-                      minLength={6}
-                      className="w-full py-3 pl-10 pr-12 transition-all duration-300 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200"
-                      required
-                      onChange={(e) => setPassword(e.target.value)}
-                      value={password}
-                    />
-                    {!show && (
-                      <IoMdEyeOff
-                        className="absolute w-5 h-5 text-gray-400 transform -translate-y-1/2 cursor-pointer right-3 top-1/2 hover:text-gray-600"
-                        onClick={() => setshow((prev) => !prev)}
-                      />
-                    )}
-                    {show && (
-                      <IoMdEye
-                        className="absolute w-5 h-5 text-gray-400 transform -translate-y-1/2 cursor-pointer right-3 top-1/2 hover:text-gray-600"
-                        onClick={() => setshow((prev) => !prev)}
-                      />
-                    )}
-                  </div>
-                </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 font-bold text-white transition-all bg-blue-600 rounded-xl hover:bg-blue-700 disabled:bg-blue-400"
+              >
+                {loading ? "Signing in..." : "Login"}
+              </button>
 
-                <button
-                  type="submit"
-                  className="w-full py-3 font-bold text-white transition-all duration-300 transform rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:scale-[1.02] hover:shadow-lg"
-                >
-                  {loading ? "Loading..." : "Login"}
-                </button>
-
-                <div className="pt-4 text-center">
-                  <p className="text-sm text-gray-600">
-                    Don't have an account?{" "}
-                    <Link
-                      to="/signup"
-                      className="font-semibold text-blue-600 transition-colors duration-300 hover:text-blue-700"
-                    >
-                      Create Account
-                    </Link>
-                  </p>
-                </div>
-              </form>
-            </div>
+              <p className="pt-2 text-sm text-center text-gray-600">
+                Don&apos;t have an account?{" "}
+                <Link to="/signup" className="font-semibold text-blue-600 hover:underline">
+                  Create Account
+                </Link>
+              </p>
+            </form>
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

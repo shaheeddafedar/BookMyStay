@@ -1,41 +1,29 @@
-//externalmodule
-import express from "express";
-import dotenv from "dotenv";
-import dns from "dns";
-import cors from "cors";
-import cookieParser from "cookie-parser";
-
-
-//localmoduel
 import connectDb from "./config/db.js";
-import authRouter from "./routes/authroute.js";
-import userRouter from "./routes/userroute.js";
-import listingRouter from "./routes/listingroute.js";
-import bookingRouter from "./routes/bookingroute.js";
+import { getEnv } from "./config/env.js";
+import logger from "./config/logger.js";
+import createApp from "./app.js";
 
-dns.setServers(["1.1.1.1", "8.8.8.8"]);
+const startServer = async () => {
+  const env = getEnv();
+  await connectDb(env.MONGODB_URI);
 
-dotenv.config();
+  const app = createApp();
+  const server = app.listen(env.PORT, () => {
+    logger.info({ port: env.PORT, env: env.NODE_ENV }, "Server started");
+  });
 
-let port = process.env.PORT || 5000;
+  const shutdown = (signal) => {
+    logger.info({ signal }, "Shutting down server");
+    server.close(() => {
+      process.exit(0);
+    });
+  };
 
-const app = express();
-app.use(express.json());
-app.use(cookieParser());
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+};
 
-app.use(
-  cors({
-    origin: "http://localhost:5173",
-    credentials: true,
-  }),
-);
-
-app.use("/api/auth", authRouter);
-app.use("/api/user", userRouter);
-app.use("/api/listing", listingRouter);
-app.use("/api/booking", bookingRouter);
-
-app.listen(port, () => {
-  connectDb();
-  console.log(`server started http://localhost:${port}`);
+startServer().catch((error) => {
+  logger.error({ err: error }, "Failed to start server");
+  process.exit(1);
 });

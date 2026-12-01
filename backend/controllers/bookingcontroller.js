@@ -1,87 +1,145 @@
-import Booking from "../model/booking.model.js"
-import Listing from "../model/listing.model.js"
-import User from "../model/user.model.js"
+import Booking from "../model/booking.model.js";
+import {
+  cancelBookingById,
+  createBookingHold,
+  getBookingDetailsForUser,
+  getGuestBookings,
+  getHostBookingsAndStats,
+  processHostBookingAction,
+  releasePendingHold,
+} from "../services/booking.service.js";
+import { AppError } from "../utils/appError.js";
 
-export const createBooking = async (req,res) => {
-    try {
-       let {id}= req.params
-       let {checkIn,checkOut,totalRent} = req.body
-
-       let listing = await Listing.findById(id)
-
-       if (!listing) {
-        return res.status(404).json({message:"Listing is not found"})
-       }
-
-       if (new Date(checkIn) >= new Date(checkOut)) {
-        return res.status(400).json({message:"invalid checIn/checkOut date"})
-       }
-
-       if (listing.isBooked) {
-        return res.status(400).json({message:"Listing is alredy Booked"})
-       }
-       let booking = await Booking.create({
-        checkIn,
-        checkOut,
-        totalRent,
-        host:listing.host,
-        guest:req.userId,
-        listing:listing._id
-       })
-       await booking.populate("host","email");
-       let user = await User.findByIdAndUpdate(req.userId,{
-        $push:{booking:listing}
-       },{returnDocument: "after"})
-       if (!user) {
-        return res.status(404).json({message:"User is not found"})
-       }
-       listing.guest=req.userId
-       listing.isBooked = true
-       await listing.save()
-       return res.status(201).json({booking})
-    } catch (error) {
-         return res.status(201).json({message:`booking error ${error}`})
+export const createBooking = async (req, res, next) => {
+  try {
+    const listingId = req.params.id || req.body.listingId;
+    if (!listingId) {
+      return next(new AppError("Listing ID is required", 400, "MISSING_LISTING_ID"));
     }
-}
 
-export const cancelBooking = async (req,res) => {
-    try {
-       let {id} = req.params
-        let listing = await Listing.findByIdAndUpdate(id,{isBooked:false})
-        let user = await User.findByIdAndUpdate(listing.guest,{
-            $pull:{booking:listing._id}
-        },{returnDocument: "after"});
-        if (!user) {
-        return res.status(404).json({message:"user is not found"})
-        
-       } 
-       return res.status(200).json({message:"Booking cancelled"})
-    } catch (error) {
-       return res.status(500).json({message:"booking cancel error"})
-    }
-}
+    const booking = await createBookingHold({
+      listingId,
+      guestId: req.userId,
+      checkIn: req.body.checkIn,
+      checkOut: req.body.checkOut,
+      guestsCount: req.body.guestsCount,
+      pricingModel: req.body.pricingModel,
+    });
 
-export const getBooking = async (req, res) => {
+    return res.status(201).json({ success: true, booking });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getMyBookings = async (req, res, next) => {
+  try {
+    const bookings = await getGuestBookings(req.userId);
+    return res.status(200).json({ success: true, bookings });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getHostBookings = async (req, res, next) => {
+  try {
+    const result = await getHostBookingsAndStats(req.userId);
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getBookingById = async (req, res, next) => {
+  try {
+    const booking = await getBookingDetailsForUser({
+      bookingId: req.params.id,
+      userId: req.userId,
+      userRole: req.userRole,
+    });
+    return res.status(200).json({ success: true, booking });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getBooking = async (req, res, next) => {
   try {
     const booking = await Booking.findOne({
       listing: req.params.id,
       guest: req.userId,
-      status: "booked",
+      status: { $in: ["pending_payment", "pending_host", "confirmed"] },
     })
-      .populate("host")
-      .populate("guest")
+      .sort({ createdAt: -1 })
+      .populate("host", "-password")
+      .populate("guest", "-password")
       .populate("listing");
 
     if (!booking) {
-      return res.status(404).json({
-        message: "Booking not found",
-      });
+      return next(new AppError("Booking not found", 404, "BOOKING_NOT_FOUND"));
     }
 
-    res.status(200).json(booking);
+    return res.status(200).json(booking);
   } catch (error) {
-    res.status(500).json({
-      message: "Error fetching booking",
+    return next(error);
+  }
+};
+
+export const hostAction = async (req, res, next) => {
+  try {
+    const booking = await processHostBookingAction({
+      bookingId: req.params.id,
+      hostId: req.userId,
+      userRole: req.userRole,
+      action: req.body.action,
     });
+    return res.status(200).json({ success: true, booking });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const cancelBooking = async (req, res, next) => {
+  try {
+    let targetBooking = await Booking.findById(req.params.id);
+    if (!targetBooking) {
+      targetBooking = await Booking.findOne({
+        listing: req.params.id,
+        guest: req.userId,
+        status: { $in: ["pending_payment", "pending_host", "confirmed"] },
+      }).sort({ createdAt: -1 });
+    }
+    if (!targetBooking) {
+      targetBooking = await Booking.findOne({
+        listing: req.params.id,
+        status: { $in: ["pending_payment", "pending_host", "confirmed"] },
+      }).sort({ createdAt: -1 });
+    }
+    if (!targetBooking) {
+      return next(new AppError("Booking not found", 404, "BOOKING_NOT_FOUND"));
+    }
+
+    const booking = await cancelBookingById({
+      bookingId: targetBooking._id,
+      userId: req.userId,
+      userRole: req.userRole,
+      reason: req.body?.reason,
+    });
+    return res.status(200).json({ success: true, message: "Booking cancelled", booking });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const releaseHold = async (req, res, next) => {
+  try {
+    const booking = await releasePendingHold({
+      bookingId: req.params.id,
+      userId: req.userId,
+      userRole: req.userRole,
+    });
+    return res.status(200).json({ success: true, message: "Hold released", booking });
+  } catch (error) {
+    return next(error);
   }
 };

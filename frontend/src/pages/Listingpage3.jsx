@@ -1,208 +1,185 @@
+import { useContext } from "react";
 import { useNavigate } from "react-router-dom";
-import React, { useContext } from "react";
-
+import { FaArrowLeft, FaCheckCircle, FaExclamationTriangle, FaRedo } from "react-icons/fa";
 import Navbar from "../components/Navbar";
-import { ListingDataContext } from "../context/ListingContext";
-
-import {
-  FaArrowLeft,
-  FaCheckCircle,
-  FaMapMarkerAlt,
-  FaHome,
-  FaRupeeSign,
-  FaImage,
-  FaBed,
-  FaCity,
-  FaTag,
-} from "react-icons/fa";
-import { FaArrowLeftLong } from "react-icons/fa6";
-
+import TourManager from "../components/tour360/TourManager";
+import { ListingDataContext } from "../context/contexts";
 
 export default function Listingpage3() {
   const navigate = useNavigate();
-  let {
+  const {
     title,
     description,
-    rent,
+    pricingModel,
+    rentPerNight,
+    rentPerMonth,
     city,
     landMark,
     category,
+    maxGuests,
+    bedrooms,
+    bathrooms,
+    amenities,
+    bookingMode,
+    cancellationPolicy,
     frontendimage1,
     frontendimage2,
     frontendimage3,
+    draftTourScenes = [],
+    setDraftTourScenes,
+    createdListingId,
+    tourUploadProgress = 0,
+    tourUploadError = "",
+    skipTourUploadAndViewProperty,
     handleaddListing,
-     adding,setadding
+    adding,
   } = useContext(ListingDataContext);
 
+  const hasPendingRetry = Boolean(createdListingId);
+
   return (
-    <>
-    <div className="min-h-screen px-4 py-12 sm:px-6 lg:px-8 bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
-      <button
-        className="absolute top-[20px] left-[16px] sm:top-[30px] sm:left-[30px] md:top-[10%] md:left-[30px] 
-                   w-[40px] h-[40px] sm:w-[45px] sm:h-[45px] md:w-[50px] md:h-[50px] 
-                   bg-blue-600 cursor-pointer rounded-full flex items-center justify-center 
-                   hover:bg-blue-700 transition-all duration-300 hover:scale-110 shadow-lg z-10"
-        onClick={() => navigate("/")}
-        aria-label="Go back to home"
-      >
-        <FaArrowLeftLong className="w-[18px] h-[18px] sm:w-[22px] sm:h-[22px] md:w-[25px] md:h-[25px] text-white" />
-      </button>
-      <div className="max-w-5xl mx-auto">
-        {/* Header Section */}
-        <div className="mb-8 text-center">
-          <h1 className="mb-4 text-4xl font-bold text-gray-800 md:text-5xl">
-            Review Your Listing
-          </h1>
-          <p className="text-lg text-gray-600">
-            ✨ Please review your property details before listing
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
+      <Navbar showCategories={false} />
+      <div className="max-w-4xl px-4 py-8 mx-auto">
+        <div className="mb-6 text-center">
+          <h1 className="text-3xl font-bold text-gray-800">Review & Publish Listing</h1>
+          <p className="mt-1 text-sm text-gray-600">
+            Step 3 of 3: Confirm your 3 mandatory photos, optional 360° virtual tour, pricing, and policies
           </p>
         </div>
 
-        {/* Main Card */}
-        <div className="overflow-hidden bg-white shadow-2xl rounded-3xl">
-          <div className="h-2 bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600"></div>
+        <div className="p-6 space-y-6 bg-white shadow-xl rounded-3xl md:p-8">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <img src={frontendimage1} alt="Photo 1" className="object-cover w-full h-56 md:col-span-2 rounded-2xl" />
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-1">
+              <img src={frontendimage2} alt="Photo 2" className="object-cover w-full h-26 md:h-[104px] rounded-2xl" />
+              <img src={frontendimage3} alt="Photo 3" className="object-cover w-full h-26 md:h-[104px] rounded-2xl" />
+            </div>
+          </div>
 
-          <div className="p-6 md:p-8">
-            {/* Location Badge */}
-            <div className="flex items-center justify-center mb-6">
-              <div className="flex items-center gap-2 px-4 py-2 border border-blue-200 rounded-full bg-blue-50">
-                <FaMapMarkerAlt className="text-blue-600" />
-                <span className="font-semibold text-gray-700">
-                  {landMark && city
-                    ? `${landMark}, ${city}`
-                    : "Location not provided"}
-                </span>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="p-4 border border-gray-200 rounded-xl">
+              <p className="text-xs font-semibold text-gray-500 uppercase">Title</p>
+              <p className="mt-1 font-bold text-gray-800">{title}</p>
+            </div>
+            <div className="p-4 border border-gray-200 rounded-xl">
+              <p className="text-xs font-semibold text-gray-500 uppercase">Location & Category</p>
+              <p className="mt-1 font-bold text-gray-800">
+                {landMark}, {city} ({category})
+              </p>
+            </div>
+            <div className="p-4 border border-gray-200 rounded-xl">
+              <p className="text-xs font-semibold text-gray-500 uppercase">Pricing ({pricingModel})</p>
+              <p className="mt-1 font-bold text-gray-800">
+                {rentPerNight ? `₹${rentPerNight}/night ` : ""}
+                {rentPerMonth ? `₹${rentPerMonth}/month` : ""}
+              </p>
+            </div>
+            <div className="p-4 border border-gray-200 rounded-xl">
+              <p className="text-xs font-semibold text-gray-500 uppercase">Capacity & Policy</p>
+              <p className="mt-1 text-sm font-semibold text-gray-800">
+                {maxGuests} guests · {bedrooms} bd · {bathrooms} ba · {bookingMode} · {cancellationPolicy}
+              </p>
+            </div>
+            <div className="p-4 border border-gray-200 sm:col-span-2 rounded-xl">
+              <p className="text-xs font-semibold text-gray-500 uppercase">Description</p>
+              <p className="mt-1 text-sm text-gray-700">{description}</p>
+              {amenities?.length > 0 && (
+                <p className="mt-2 text-xs text-blue-700">Amenities: {amenities.join(", ")}</p>
+              )}
+            </div>
+          </div>
+
+          {typeof setDraftTourScenes === "function" && (
+            <TourManager
+              draftScenes={draftTourScenes}
+              onDraftScenesChange={setDraftTourScenes}
+              disabled={adding}
+            />
+          )}
+
+          {adding && tourUploadProgress > 0 && (
+            <div className="p-4 space-y-2 border border-blue-200 bg-blue-50 rounded-2xl">
+              <p className="text-xs font-bold text-blue-800">
+                Uploading 360° Virtual Tour Panoramas ({tourUploadProgress}%)...
+              </p>
+              <div className="w-full h-2 overflow-hidden bg-blue-200 rounded-full">
+                <div
+                  className="h-full bg-blue-600 transition-all"
+                  style={{ width: `${tourUploadProgress}%` }}
+                />
               </div>
             </div>
+          )}
 
-<div className="grid grid-cols-1 gap-[10px] md:grid-cols-3">
-
-  {/* Main Image */}
-  <div className="md:col-span-2">
-    <div className="overflow-hidden shadow-lg rounded-2xl">
-      <img
-        src={frontendimage1}
-        alt="Main Property"
-        className="object-cover w-full h-[400px] transition-transform duration-500 hover:scale-105"
-      />
-    </div>
-  </div>
-
-  {/* Side Images */}
-  <div className="flex flex-col gap-4">
-
-{frontendimage2 && (
-  <div className="overflow-hidden shadow-lg rounded-2xl">
-    <img
-      src={frontendimage2}
-      alt="Property Image 2"
-      className="object-cover w-full h-[192px] transition-transform duration-500 hover:scale-105"
-    />
-  </div>
-)}
-
-    {frontendimage3 && (<div className="overflow-hidden shadow-lg rounded-2xl">
-      <img
-        src={
-          frontendimage3 ||
-          "https://via.placeholder.com/300x200?text=Image+3"
-        }
-        alt="Property Image 3"
-        className="object-cover w-full h-[192px] transition-transform duration-500 hover:scale-105"
-      />
-    </div>
-    )}
-  </div>
-</div>
-<br />
-
-            {/* Property Details Grid */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {/* Title Card */}
-              <div className="p-4 border-2 border-gray-200 rounded-xl bg-gradient-to-r from-blue-50 to-white">
-                <div className="flex items-center gap-2 mb-2">
-                  <FaHome className="text-blue-600" />
-                  <span className="text-sm font-semibold text-blue-600">
-                    Property Title
-                  </span>
-                </div>
-                <p className="text-lg font-semibold text-gray-800">{title}</p>
-              </div>
-
-              {/* Category Card */}
-              <div className="p-4 border-2 border-gray-200 rounded-xl bg-gradient-to-r from-purple-50 to-white">
-                <div className="flex items-center gap-2 mb-2">
-                  <FaTag className="text-purple-600" />
-                  <span className="text-sm font-semibold text-purple-600">
-                    Category
-                  </span>
-                </div>
-                <p className="text-lg font-semibold text-gray-800">
-                  {category
-                    ? category.charAt(0).toUpperCase() + category.slice(1)
-                    : "Not selected"}
-                </p>
-              </div>
-
-              {/* Location Card */}
-              <div className="p-4 border-2 border-gray-200 rounded-xl bg-gradient-to-r from-green-50 to-white">
-                <div className="flex items-center gap-2 mb-2">
-                  <FaCity className="text-green-600" />
-                  <span className="text-sm font-semibold text-green-600">
-                    Location
-                  </span>
-                </div>
-                <p className="text-lg font-semibold text-gray-800">{city}</p>
-                <p className="text-sm text-gray-500">{landMark}</p>
-              </div>
-
-              {/* Rent Card */}
-              <div className="p-4 border-2 border-gray-200 rounded-xl bg-gradient-to-r from-yellow-50 to-white">
-                <div className="flex items-center gap-2 mb-2">
-                  <FaRupeeSign className="text-yellow-600" />
-                  <span className="text-sm font-semibold text-yellow-600">
-                    Rent per Month
-                  </span>
-                </div>
-                <p className="text-2xl font-bold text-gray-800">
-                  ₹{rent}{" "}
-                  <span className="text-sm font-normal text-gray-500">
-                    /month
-                  </span>
-                </p>
-              </div>
-
-              {/* Description Card - Full Width */}
-              <div className="md:col-span-2">
-                <div className="p-4 border-2 border-gray-200 rounded-xl bg-gradient-to-r from-gray-50 to-white">
-                  <div className="flex items-center gap-2 mb-2">
-                    <FaBed className="text-gray-600" />
-                    <span className="text-sm font-semibold text-gray-600">
-                      Description
-                    </span>
-                  </div>
-                  <p className="text-gray-700">{description}</p>
+          {hasPendingRetry && tourUploadError && (
+            <div
+              role="alert"
+              className="p-4 space-y-2 border border-amber-300 bg-amber-50 rounded-2xl"
+            >
+              <div className="flex items-start gap-2.5 text-amber-900">
+                <FaExclamationTriangle className="w-4 h-4 mt-0.5 text-amber-600 shrink-0" />
+                <div className="text-xs space-y-1">
+                  <p className="font-bold">
+                    Property published successfully, but 360° panorama upload failed
+                  </p>
+                  <p>{tourUploadError}</p>
+                  <p className="text-amber-800">
+                    Retry uploading your selected panoramas below (no duplicate listing will be
+                    created), or skip for now and add tours later from Host Dashboard.
+                  </p>
                 </div>
               </div>
             </div>
+          )}
 
-            {/* Action Buttons */}
-            <div className="flex flex-col gap-3 mt-8 sm:flex-row">
+          <div className="flex flex-wrap gap-3">
+            {!hasPendingRetry ? (
               <button
+                type="button"
+                disabled={adding}
                 onClick={() => navigate("/listingpage2")}
-                className="flex items-center justify-center gap-2 px-6 py-3 font-semibold text-gray-700 transition-all duration-300 bg-gray-200 rounded-xl hover:bg-gray-300"
+                className="flex items-center gap-2 px-6 py-3 font-semibold text-gray-700 bg-gray-100 rounded-xl hover:bg-gray-200 disabled:opacity-50"
               >
-                <FaArrowLeft /> Back to Edit
+                <FaArrowLeft /> Back
               </button>
+            ) : (
+              <button
+                type="button"
+                disabled={adding}
+                onClick={skipTourUploadAndViewProperty}
+                className="px-5 py-3 text-sm font-semibold text-gray-700 bg-gray-100 rounded-xl hover:bg-gray-200 disabled:opacity-50"
+              >
+                Skip 360° Tour & View Property
+              </button>
+            )}
 
-              <button className="flex-1 py-3 font-bold text-white transition-all duration-300 transform bg-gradient-to-r from-green-600 to-green-700 rounded-xl shadow-lg hover:shadow-xl hover:scale-[1.02] flex items-center justify-center gap-2" onClick={handleaddListing}  disabled={adding}>
-                <FaCheckCircle />{adding?"adding...":"Add listing"}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={adding}
+              onClick={handleaddListing}
+              className={`flex items-center justify-center flex-1 gap-2 py-3 font-bold text-white rounded-xl ${
+                hasPendingRetry
+                  ? "bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400"
+                  : "bg-green-600 hover:bg-green-700 disabled:bg-green-400"
+              }`}
+            >
+              {hasPendingRetry ? <FaRedo /> : <FaCheckCircle />}
+              <span>
+                {adding
+                  ? hasPendingRetry
+                    ? "Retrying 360° Upload..."
+                    : "Publishing..."
+                  : hasPendingRetry
+                    ? "Retry 360° Upload"
+                    : draftTourScenes.length > 0
+                      ? `Publish Listing & ${draftTourScenes.length} 360° Scene(s)`
+                      : "Publish Listing"}
+              </span>
+            </button>
           </div>
         </div>
       </div>
     </div>
-    </>
   );
 }

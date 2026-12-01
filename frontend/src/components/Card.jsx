@@ -1,141 +1,189 @@
-import React, { useContext, useState } from 'react'
-import { useNavigate } from 'react-router-dom';
+import { useContext, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  FaHeart,
+  FaRegHeart,
+  FaStar,
+  FaMapMarkerAlt,
+  FaChevronLeft,
+  FaChevronRight,
+  FaUsers,
+  FaBed,
+  FaCube,
+  FaVideo,
+} from "react-icons/fa";
+import { userDataContext } from "../context/contexts";
 
-import { userDataContext } from '../context/UserContext';
-import { ListingDataContext } from "../context/ListingContext";
-
-import { FaHeart, FaRegHeart, FaStar, FaMapMarkerAlt, 
-  FaRupeeSign, FaBed, FaBath, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
-import { GiConfirmed } from "react-icons/gi";
-import { MdCancel } from "react-icons/md";
-
-export default function Card({ title, landMark, image1, image2, image3, rent, city, id, ratings, like, isBooked, host }) {
-  let navigate = useNavigate()
-  let { UserData } = useContext(userDataContext)
-  let { handleViewCard } = useContext(ListingDataContext)
-
-  const handleClick = () => {
-    if (UserData) {
-      handleViewCard(id)
-    } else {
-      navigate("/login")
-    }
-  }
-
-  const [isLiked, setIsLiked] = useState(false);
+export default function Card({ listing }) {
+  const navigate = useNavigate();
+  const { favoriteIds, toggleFavorite } = useContext(userDataContext) || {};
   const [currentImage, setCurrentImage] = useState(0);
 
-  const images = [image1, image2, image3].filter(img => img);
+  if (!listing) return null;
 
-  const nextImage = () => {
+  const images = [listing.image1, listing.image2, listing.image3].filter(Boolean);
+  const isLiked =
+    favoriteIds instanceof Set ? favoriteIds.has(String(listing._id)) : false;
+  const has360 = Array.isArray(listing.virtualTours) && listing.virtualTours.length > 0;
+  const hasVideo = Boolean(listing.propertyVideo?.url);
+
+  const nextImage = (e) => {
+    e.stopPropagation();
     setCurrentImage((prev) => (prev + 1) % images.length);
   };
 
-  const prevImage = () => {
+  const prevImage = (e) => {
+    e.stopPropagation();
     setCurrentImage((prev) => (prev - 1 + images.length) % images.length);
   };
 
+  const renderPrice = () => {
+    if (listing.pricingModel === "monthly") {
+      return (
+        <div>
+          <span className="text-lg font-bold text-gray-900">
+            ₹{Number(listing.rentPerMonth || listing.rent || 0).toLocaleString()}
+          </span>
+          <span className="text-xs font-medium text-gray-500"> /month</span>
+        </div>
+      );
+    }
+    if (listing.pricingModel === "both") {
+      return (
+        <div>
+          <span className="text-lg font-bold text-gray-900">
+            ₹{Number(listing.rentPerNight || 0).toLocaleString()}
+          </span>
+          <span className="text-xs font-medium text-gray-500"> /night</span>
+          <span className="block text-[11px] text-blue-600 font-medium">
+            or ₹{Number(listing.rentPerMonth || 0).toLocaleString()} /month
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div>
+        <span className="text-lg font-bold text-gray-900">
+          ₹{Number(listing.rentPerNight || listing.rent || 0).toLocaleString()}
+        </span>
+        <span className="text-xs font-medium text-gray-500"> /night</span>
+      </div>
+    );
+  };
+
   return (
-    <div 
-      className='group w-full max-w-[350px] h-[420px] bg-white rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-300 overflow-hidden cursor-pointer hover:scale-[1.02] hover:shadow-blue-200/50 relative' 
-      onClick={handleClick}
-    >    
-      <div className='relative w-full h-[65%] bg-gradient-to-br from-gray-100 to-gray-200 overflow-hidden'>
-        <div className="absolute z-10 flex flex-col gap-2 top-3 left-3">
-          {isBooked && (
-            <div className='flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-semibold text-white bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-full shadow-lg sm:text-xs backdrop-blur-sm border border-white/20'>
-              <GiConfirmed className='w-3 h-3 text-white sm:w-3.5 sm:h-3.5' />
-              <span>Booked</span>
-            </div>
+    <div
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          navigate(`/properties/${listing._id}`);
+        }
+      }}
+      className="group w-full max-w-[360px] bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden cursor-pointer border border-gray-100 flex flex-col"
+      onClick={() => navigate(`/properties/${listing._id}`)}
+    >
+      <div className="relative h-56 overflow-hidden bg-gray-100">
+        <img
+          src={images[currentImage]}
+          alt={listing.title}
+          loading="lazy"
+          className="object-cover w-full h-full transition-transform duration-500 group-hover:scale-105"
+        />
+
+        <div className="absolute flex flex-wrap items-center gap-1.5 top-3 left-3 pr-12">
+          <span className="px-2.5 py-1 text-[11px] font-semibold text-white uppercase rounded-full bg-black/65 backdrop-blur-sm">
+            {listing.category}
+          </span>
+          {has360 && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-cyan-100 rounded-full bg-blue-900/80 backdrop-blur-sm">
+              <FaCube className="w-2.5 h-2.5" /> 360°
+            </span>
           )}
-          
+          {hasVideo && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-indigo-100 rounded-full bg-indigo-900/80 backdrop-blur-sm">
+              <FaVideo className="w-2.5 h-2.5" /> Video
+            </span>
+          )}
         </div>
 
-        {/* Image */}
-        <img
-          src={images[currentImage] || "https://via.placeholder.com/400x300?text=No+Image"}    
-          alt={title}
-          className='object-cover w-full h-full transition-transform duration-700 group-hover:scale-110'
-        />
-        
-        {/* Gradient Overlay for better text visibility */}
-        <div className='absolute inset-0 transition-opacity duration-300 opacity-0 bg-gradient-to-t from-black/20 via-transparent to-transparent group-hover:opacity-100'></div>
-        
-        {/* Image Counter Badge */}
         {images.length > 1 && (
-          <div className='absolute px-3 py-1 text-xs font-medium text-white transform -translate-x-1/2 border rounded-full bottom-3 left-1/2 bg-black/70 backdrop-blur-sm border-white/10'>
-            {currentImage + 1} / {images.length}
-          </div>
-        )}
-        
-        {/* Navigation Arrows - Modern Style */}
-        {images.length > 1 && ( 
           <>
-            <button 
-              onClick={(e) => { e.stopPropagation(); prevImage(); }}
-              className='absolute p-1.5 transition-all duration-300 -translate-y-1/2 rounded-full opacity-0 left-2 top-1/2 bg-white/90 hover:bg-white shadow-lg hover:shadow-xl hover:scale-110 group-hover:opacity-100 backdrop-blur-sm'
+            <button
+              type="button"
+              aria-label="Previous photo"
+              onClick={prevImage}
+              className="absolute p-1.5 transition-opacity -translate-y-1/2 rounded-full opacity-0 left-2 top-1/2 bg-white/90 hover:bg-white shadow group-hover:opacity-100"
             >
-              <FaChevronLeft className='w-3 h-3 text-gray-700' />
+              <FaChevronLeft className="w-3 h-3 text-gray-700" />
             </button>
-            <button 
-              onClick={(e) => { e.stopPropagation(); nextImage(); }}
-              className='absolute p-1.5 transition-all duration-300 -translate-y-1/2 rounded-full opacity-0 right-2 top-1/2 bg-white/90 hover:bg-white shadow-lg hover:shadow-xl hover:scale-110 group-hover:opacity-100 backdrop-blur-sm'
+            <button
+              type="button"
+              aria-label="Next photo"
+              onClick={nextImage}
+              className="absolute p-1.5 transition-opacity -translate-y-1/2 rounded-full opacity-0 right-2 top-1/2 bg-white/90 hover:bg-white shadow group-hover:opacity-100"
             >
-              <FaChevronRight className='w-3 h-3 text-gray-700' />
+              <FaChevronRight className="w-3 h-3 text-gray-700" />
             </button>
+            <div className="absolute px-2.5 py-0.5 text-[11px] font-medium text-white -translate-x-1/2 rounded-full bottom-2 left-1/2 bg-black/60">
+              {currentImage + 1} / {images.length}
+            </div>
           </>
         )}
-        
-        {/* Like Button - Improved */}
+
         <button
-          onClick={(e) => { e.stopPropagation(); setIsLiked((prev) => !prev); }}
-          className='absolute p-2.5 transition-all duration-300 bg-white/90 backdrop-blur-sm rounded-full shadow-lg top-3 right-3 hover:scale-110 hover:shadow-xl'
+          type="button"
+          aria-label={isLiked ? "Remove from wishlist" : "Save to wishlist"}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleFavorite(listing._id);
+          }}
+          className="absolute p-2 transition-transform rounded-full shadow top-3 right-3 bg-white/90 hover:scale-110"
         >
           {isLiked ? (
-            <FaHeart className='w-4 h-4 text-red-500 animate-pulse' />
+            <FaHeart className="w-4 h-4 text-red-500" />
           ) : (
-            <FaRegHeart className='w-4 h-4 text-gray-700 transition-colors hover:text-red-500' />
+            <FaRegHeart className="w-4 h-4 text-gray-700" />
           )}
         </button>
       </div>
-      
-      {/* Content Container */}
-      <div className='w-full h-[35%] px-4 py-3 flex flex-col justify-between bg-white'>
-        {/* Top Section */}
+
+      <div className="flex flex-col justify-between flex-1 p-4">
         <div>
-          {/* Location */}
-          <div className='flex items-center gap-1.5 text-xs text-gray-500'>
-            <FaMapMarkerAlt className='flex-shrink-0 w-3 h-3 text-red-400' />
-            <span className='font-medium truncate'>
-              {landMark?.toUpperCase() || 'Unknown'}, {city?.toUpperCase() || 'Unknown'}
+          <div className="flex items-center gap-1.5 text-xs text-gray-500">
+            <FaMapMarkerAlt className="flex-shrink-0 w-3 h-3 text-red-400" />
+            <span className="font-medium truncate">
+              {listing.landMark}, {listing.city}
             </span>
           </div>
-          
-          {/* Title */}
-          <h3 className='mt-1 text-sm font-semibold leading-tight text-gray-800 line-clamp-2'>
-            {title || 'Untitled Property'}
+          <h3 className="mt-1 text-base font-bold text-gray-800 line-clamp-1">
+            {listing.title}
           </h3>
-        </div>
-        
-        {/* Bottom Section */}
-        <div className='flex items-center justify-between pt-2 mt-2 border-t border-gray-100'>
-          {/* Price */}
-          <div className='flex items-baseline gap-1'>
-            <FaRupeeSign className='w-3.5 h-3.5 text-gray-600' />
-            <span className='text-lg font-bold text-gray-800'>
-              {rent || '0'}
+          <div className="flex items-center gap-3 mt-2 text-xs text-gray-500">
+            <span className="flex items-center gap-1">
+              <FaUsers /> {listing.maxGuests || 2} guests
             </span>
-            <span className='text-xs font-medium text-gray-500'>/month</span>
+            <span className="flex items-center gap-1">
+              <FaBed /> {listing.bedrooms ?? 1} bd
+            </span>
           </div>
-          
-          {/* Rating */}
-          <div className='flex items-center gap-1.5 bg-gradient-to-r from-amber-50 to-yellow-50 px-2.5 py-1 rounded-full border border-yellow-200/50'>
-            <FaStar className='w-3 h-3 text-yellow-500 fill-yellow-500' />
-            <span className='text-xs font-bold text-gray-700'>{ratings || '4.5'}</span>
-            <span className='text-[10px] text-gray-400'>({Math.floor(Math.random() * 50) + 10})</span>
+        </div>
+
+        <div className="flex items-center justify-between pt-3 mt-3 border-t border-gray-100">
+          {renderPrice()}
+
+          <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200/60">
+            <FaStar className="w-3 h-3 text-amber-500" />
+            <span className="text-xs font-bold text-gray-800">
+              {listing.ratingsCount > 0 ? Number(listing.ratingsAverage).toFixed(1) : "New"}
+            </span>
+            {listing.ratingsCount > 0 && (
+              <span className="text-[11px] text-gray-500">({listing.ratingsCount})</span>
+            )}
           </div>
         </div>
       </div>
     </div>
-  )
+  );
 }

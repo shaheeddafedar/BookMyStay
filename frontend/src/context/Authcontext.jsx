@@ -1,21 +1,21 @@
-import React, { createContext, useState } from 'react'
+import { useState } from "react";
+import { API_BASE_URL } from "../api/axiosClient";
+import { authDataContext } from "./contexts";
 
-export const authDataContext = createContext()
- function Authcontext({children}) {
-    let serverUrl = "http://localhost:3000"
-       let[loading, setloading] = useState(false)
+function Authcontext({ children }) {
+  const serverUrl = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
+  const [loading, setloading] = useState(false);
 
-   let  value={
-        serverUrl,
-        loading, setloading
-      }
-    return (
-    <div>
-      <authDataContext.Provider value={value}>
-        {children}
-      </authDataContext.Provider>
-    </div>
-  )
+  const value = {
+    serverUrl,
+    apiBaseUrl: API_BASE_URL,
+    loading,
+    setloading,
+  };
+
+  return (
+    <authDataContext.Provider value={value}>{children}</authDataContext.Provider>
+  );
 }
 
-export default  Authcontext
+export default Authcontext;

@@ -1,483 +1,417 @@
-import React, { useContext, useEffect, useState } from "react";
-import axios from "axios";
+import { useContext, useState } from "react";
 import toast from "react-hot-toast";
-
-import {
-  FaMapMarkerAlt,
-  FaHome,
-  FaRupeeSign,
-  FaPencilAlt,
-  FaImage,
-  FaBed,
-  FaCity,
-  FaTag,
-  FaCheckCircle,
-  FaTrash,
-} from "react-icons/fa";
 import { RxCross1 } from "react-icons/rx";
-import { GiHouse } from "react-icons/gi";
-import { MdDescription, MdUpload } from "react-icons/md";
+import { FaCheckCircle } from "react-icons/fa";
+import { MdUpload } from "react-icons/md";
+import axiosClient, { getApiErrorMessage } from "../api/axiosClient";
+import { ListingDataContext } from "../context/contexts";
+import TourManager from "./tour360/TourManager";
+import VideoManager from "./tour360/VideoManager";
 
-import { ListingDataContext } from "../context/ListingContext";
-import { authDataContext } from "../context/Authcontext";
+const CATEGORIES = [
+  "villa",
+  "farmHouse",
+  "poolHouse",
+  "rooms",
+  "apartment",
+  "pg",
+  "cabin",
+  "shop",
+];
 
-export default function EditingCard({ updatePopup, setUpdatePop }) {
-  let { serverUrl } = useContext(authDataContext);
+const AMENITIES = ["wifi", "kitchen", "ac", "parking", "pool", "workspace", "laundry"];
 
-  const { cardDetails, setCardDetails, updating, setUpdating } =
-    useContext(ListingDataContext);
+function EditingCardForm({ cardDetails, setUpdatePop, onUpdated }) {
+  const { setCardDetails, updating, setUpdating, getListing } = useContext(ListingDataContext);
 
-  let [title, setTitle] = useState("");
-  let [description, setDescription] = useState("");
-  let [rent, setRent] = useState("");
-  let [city, setCity] = useState("");
-  let [landMark, setLandMark] = useState("");
+  const [title, setTitle] = useState(cardDetails.title || "");
+  const [description, setDescription] = useState(cardDetails.description || "");
+  const [category, setCategory] = useState(cardDetails.category || "apartment");
+  const [pricingModel, setPricingModel] = useState(cardDetails.pricingModel || "nightly");
+  const [rentPerNight, setRentPerNight] = useState(cardDetails.rentPerNight || cardDetails.rent || "");
+  const [rentPerMonth, setRentPerMonth] = useState(cardDetails.rentPerMonth || "");
+  const [weeklyDiscountPercent] = useState(cardDetails.weeklyDiscountPercent || 0);
+  const [monthlyDiscountPercent] = useState(cardDetails.monthlyDiscountPercent || 0);
+  const [securityDeposit] = useState(cardDetails.securityDeposit || 0);
+  const [maxGuests, setMaxGuests] = useState(cardDetails.maxGuests || 2);
+  const [showMediaManagers, setShowMediaManagers] = useState(false);
+  const [bedrooms, setBedrooms] = useState(cardDetails.bedrooms ?? 1);
+  const [bathrooms, setBathrooms] = useState(cardDetails.bathrooms ?? 1);
+  const [amenities, setAmenities] = useState(cardDetails.amenities || []);
+  const [bookingMode, setBookingMode] = useState(cardDetails.bookingMode || "instant");
+  const [cancellationPolicy, setCancellationPolicy] = useState(
+    cardDetails.cancellationPolicy || "flexible",
+  );
+  const [city, setCity] = useState(cardDetails.city || "");
+  const [landMark, setLandMark] = useState(cardDetails.landMark || "");
 
-  useEffect(() => {
-    if (cardDetails && updatePopup) {
-      setTitle(cardDetails.title);
-      setDescription(cardDetails.description);
-      setRent(cardDetails.rent);
-      setCity(cardDetails.city);
-      setLandMark(cardDetails.landMark);
+  const [previews, setPreviews] = useState({ image1: null, image2: null, image3: null });
+  const [files, setFiles] = useState({ image1: null, image2: null, image3: null });
+
+  const handleImagePick = (key, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast.error("Only JPG, PNG, and WEBP images are allowed");
+      return;
     }
-  }, [cardDetails, updatePopup]);
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Each photo must be under 5MB");
+      return;
+    }
+    setFiles((prev) => ({ ...prev, [key]: file }));
+    setPreviews((prev) => ({ ...prev, [key]: URL.createObjectURL(file) }));
+  };
 
-  let [frontendimage1, setfrontendImage1] = useState(null);
-  let [frontendimage2, setfrontendImage2] = useState(null);
-  let [frontendimage3, setfrontendImage3] = useState(null);
+  const toggleAmenity = (item) => {
+    setAmenities((prev) =>
+      prev.includes(item) ? prev.filter((a) => a !== item) : [...prev, item],
+    );
+  };
 
-  let [backendimage1, setbackendImage1] = useState(null);
-  let [backendimage2, setbackendImage2] = useState(null);
-  let [backendimage3, setbackendImage3] = useState(null);
-
-  const handleUpdateListing = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setUpdating(true);
     try {
       const formData = new FormData();
-
       formData.append("title", title);
       formData.append("description", description);
-      formData.append("rent", rent);
+      formData.append("category", category);
+      formData.append("pricingModel", pricingModel);
+      if (pricingModel === "nightly" || pricingModel === "both") {
+        formData.append("rentPerNight", String(rentPerNight));
+      }
+      if (pricingModel === "monthly" || pricingModel === "both") {
+        formData.append("rentPerMonth", String(rentPerMonth));
+      }
+      formData.append("weeklyDiscountPercent", String(weeklyDiscountPercent || 0));
+      formData.append("monthlyDiscountPercent", String(monthlyDiscountPercent || 0));
+      formData.append("securityDeposit", String(securityDeposit || 0));
+      formData.append("maxGuests", String(maxGuests));
+      formData.append("bedrooms", String(bedrooms));
+      formData.append("bathrooms", String(bathrooms));
+      formData.append("amenities", JSON.stringify(amenities));
+      formData.append("bookingMode", bookingMode);
+      formData.append("cancellationPolicy", cancellationPolicy);
       formData.append("city", city);
       formData.append("landMark", landMark);
 
-      if (backendimage1) formData.append("image1", backendimage1);
+      if (files.image1) formData.append("image1", files.image1);
+      if (files.image2) formData.append("image2", files.image2);
+      if (files.image3) formData.append("image3", files.image3);
 
-      if (backendimage2) formData.append("image2", backendimage2);
-
-      if (backendimage3) formData.append("image3", backendimage3);
-
-      const result = await axios.post(
-        serverUrl + `/api/listing/update/${cardDetails._id}`,
-        formData,
-        { withCredentials: true },
-      );
-      setCardDetails(result.data);
-      setUpdating(false);
-      toast.success("Listing updated successfully");
-
+      const res = await axiosClient.patch(`/listings/${cardDetails._id}`, formData);
+      setCardDetails(res.data);
+      toast.success("Listing updated");
       setUpdatePop(false);
-      setTitle("");
-      setDescription("");
-      setRent("");
-      setCity("");
-      setLandMark("");
-
-      setfrontendImage1(null);
-      setfrontendImage2(null);
-      setfrontendImage3(null);
-
-      setbackendImage1(null);
-      setbackendImage2(null);
-      setbackendImage3(null);
+      await getListing();
+      if (onUpdated) onUpdated(res.data);
     } catch (error) {
+      toast.error(getApiErrorMessage(error, "Failed to update listing"));
+    } finally {
       setUpdating(false);
-      console.log(error);
     }
-  };
-
-  const handleImageUpload = (e, setFrontend, setBackend) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const validTypes = ["image/jpeg", "image/png", "image/webp", "image/jpg"];
-    if (!validTypes.includes(file.type)) {
-      toast.error("Please upload JPG, PNG, or WEBP image");
-      e.target.value = "";
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image must be less than 5MB");
-      e.target.value = "";
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setFrontend(event.target.result);
-      setBackend(file);
-    };
-    reader.onerror = () => {
-      toast.error("Failed to read image file");
-    };
-    reader.readAsDataURL(file);
-
-    e.target.value = "";
   };
 
   return (
-    <div>
-      <>
-        {updatePopup && (
-          <div className="fixed inset-0 flex items-start justify-center bg-black/60 backdrop-blur-sm z-[100] p-4 overflow-y-auto">
-            <div className="relative w-full max-w-4xl my-4 md:my-8">
-              {/* Close Button */}
-              <button
-                className="absolute z-50 flex items-center justify-center w-10 h-10 transition-all duration-300 shadow-lg cursor-pointer md:w-12 md:h-12 -top-3 -right-3 md:-top-4 md:-right-4 bg-gradient-to-r from-blue-500 to-blue-600 rounded-2xl hover:shadow-2xl hover:scale-110 group"
-                onClick={() => setUpdatePop(false)}
+    <div className="fixed inset-0 z-[100] flex items-start justify-center p-4 overflow-y-auto bg-black/60 backdrop-blur-sm">
+      <div className="relative w-full max-w-4xl my-6 overflow-hidden bg-white shadow-2xl rounded-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+          <h2 className="text-xl font-bold text-gray-800">Edit Property</h2>
+          <button
+            type="button"
+            onClick={() => setUpdatePop(false)}
+            className="p-2 text-gray-600 rounded-full hover:bg-gray-100"
+            aria-label="Close edit modal"
+          >
+            <RxCross1 />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="md:col-span-2">
+              <label className="block mb-1 text-xs font-semibold text-gray-700">Title *</label>
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block mb-1 text-xs font-semibold text-gray-700">Description *</label>
+              <textarea
+                rows={3}
+                required
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="block mb-1 text-xs font-semibold text-gray-700">Category *</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
               >
-                <RxCross1 className="w-5 h-5 text-white transition-transform duration-300 md:w-6 md:h-6 group-hover:rotate-90" />
-              </button>
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              {/* Main Form Card */}
-              <div className="overflow-hidden bg-white shadow-2xl rounded-2xl md:rounded-3xl">
-                <div className="h-2 bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600"></div>
+            <div>
+              <label className="block mb-1 text-xs font-semibold text-gray-700">Pricing Model *</label>
+              <select
+                value={pricingModel}
+                onChange={(e) => setPricingModel(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+              >
+                <option value="nightly">Nightly (Short-Term)</option>
+                <option value="monthly">Monthly (Long-Term)</option>
+                <option value="both">Both Nightly & Monthly</option>
+              </select>
+            </div>
 
-                <form
-                  className="p-4 sm:p-6 md:p-8 lg:p-10"
-                  onSubmit={handleUpdateListing}
+            {(pricingModel === "nightly" || pricingModel === "both") && (
+              <div>
+                <label className="block mb-1 text-xs font-semibold text-gray-700">
+                  Rent per Night (₹) *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={rentPerNight}
+                  onChange={(e) => setRentPerNight(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+                />
+              </div>
+            )}
+
+            {(pricingModel === "monthly" || pricingModel === "both") && (
+              <div>
+                <label className="block mb-1 text-xs font-semibold text-gray-700">
+                  Rent per Month (₹) *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={rentPerMonth}
+                  onChange={(e) => setRentPerMonth(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block mb-1 text-xs font-semibold text-gray-700">City *</label>
+              <input
+                type="text"
+                required
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="block mb-1 text-xs font-semibold text-gray-700">Landmark *</label>
+              <input
+                type="text"
+                required
+                value={landMark}
+                onChange={(e) => setLandMark(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block mb-1 text-xs font-semibold text-gray-700">Guests</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={maxGuests}
+                  onChange={(e) => setMaxGuests(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block mb-1 text-xs font-semibold text-gray-700">Bedrooms</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={bedrooms}
+                  onChange={(e) => setBedrooms(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block mb-1 text-xs font-semibold text-gray-700">Bathrooms</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={bathrooms}
+                  onChange={(e) => setBathrooms(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block mb-1 text-xs font-semibold text-gray-700">Booking Mode</label>
+                <select
+                  value={bookingMode}
+                  onChange={(e) => setBookingMode(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
                 >
-                  {/* Basic Information Section */}
-                  <div className="mb-6 md:mb-10">
-                    <h2 className="flex items-center gap-3 mb-4 text-xl font-bold text-gray-800 md:mb-6 md:text-2xl">
-                      <GiHouse className="text-lg text-blue-600 md:text-2xl" />
-                      Basic Information
-                    </h2>
-
-                    <div className="grid grid-cols-1 gap-4 md:gap-6 lg:gap-8 md:grid-cols-2">
-                      {/* Title */}
-                      <div className="md:col-span-2">
-                        <label className="block mb-1.5 md:mb-2 text-xs md:text-sm font-semibold text-gray-700">
-                          Property Title *
-                        </label>
-                        <div className="relative">
-                          <FaHome className="absolute text-sm text-gray-400 transform -translate-y-1/2 left-3 top-1/2 md:text-base" />
-                          <input
-                            type="text"
-                            name="title"
-                            required
-                            placeholder="e.g., Luxury Villa with Pool, Cozy Apartment in City Center"
-                            className="w-full py-2.5 md:py-3 pl-9 md:pl-10 pr-4 transition-all duration-300 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 text-sm md:text-base"
-                            id="title"
-                            onChange={(e) => setTitle(e.target.value)}
-                            value={title}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Description */}
-                      <div className="md:col-span-2">
-                        <label className="block mb-1.5 md:mb-2 text-xs md:text-sm font-semibold text-gray-700">
-                          Description *
-                        </label>
-                        <div className="relative">
-                          <MdDescription className="absolute text-sm text-gray-400 transform -translate-y-1/2 left-3 top-5 md:text-base" />
-                          <textarea
-                            name="description"
-                            required
-                            rows="4"
-                            placeholder="Describe your property - amenities, nearby attractions, unique features..."
-                            className="w-full py-2.5 md:py-3 pl-9 md:pl-10 pr-4 transition-all duration-300 border-2 border-gray-200 resize-none rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 text-sm md:text-base"
-                            id="description"
-                            onChange={(e) => setDescription(e.target.value)}
-                            value={description}
-                          ></textarea>
-                        </div>
-                      </div>
-
-                      {/* Rent */}
-                      <div>
-                        <label className="block mb-1.5 md:mb-2 text-xs md:text-sm font-semibold text-gray-700">
-                          Rent per Month (₹) *
-                        </label>
-                        <div className="relative">
-                          <FaRupeeSign className="absolute text-sm text-gray-400 transform -translate-y-1/2 left-3 top-1/2 md:text-base" />
-                          <input
-                            type="number"
-                            name="rent"
-                            required
-                            placeholder="e.g., 25000"
-                            className="w-full py-2.5 md:py-3 pl-9 md:pl-10 pr-4 transition-all duration-300 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 text-sm md:text-base"
-                            min={0}
-                            id="rent"
-                            onChange={(e) => setRent(e.target.value)}
-                            value={rent}
-                          />
-                        </div>
-                      </div>
-
-                      {/* City */}
-                      <div>
-                        <label className="block mb-1.5 md:mb-2 text-xs md:text-sm font-semibold text-gray-700">
-                          City *
-                        </label>
-                        <div className="relative">
-                          <FaCity className="absolute text-sm text-gray-400 transform -translate-y-1/2 left-3 top-1/2 md:text-base" />
-                          <input
-                            type="text"
-                            name="city"
-                            required
-                            placeholder="e.g., Mumbai, Delhi, Bangalore"
-                            className="w-full py-2.5 md:py-3 pl-9 md:pl-10 pr-4 transition-all duration-300 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 text-sm md:text-base"
-                            id="city"
-                            onChange={(e) => setCity(e.target.value)}
-                            value={city}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Landmark */}
-                      <div className="md:col-span-2">
-                        <label className="block mb-1.5 md:mb-2 text-xs md:text-sm font-semibold text-gray-700">
-                          Landmark *
-                        </label>
-                        <div className="relative">
-                          <FaMapMarkerAlt className="absolute text-sm text-gray-400 transform -translate-y-1/2 left-3 top-1/2 md:text-base" />
-                          <input
-                            type="text"
-                            name="landMark"
-                            required
-                            placeholder="Near Metro Station, Main Market etc."
-                            className="w-full py-2.5 md:py-3 pl-9 md:pl-10 pr-4 transition-all duration-300 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 text-sm md:text-base"
-                            id="landMark"
-                            onChange={(e) => setLandMark(e.target.value)}
-                            value={landMark}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  {/* Images Section */}
-                  <div className="mb-6 md:mb-10">
-                    <h2 className="flex items-center gap-3 mb-4 text-xl font-bold text-gray-800 md:mb-6 md:text-2xl">
-                      <FaImage className="text-lg text-purple-600 md:text-2xl" />
-                      Property Images
-                    </h2>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 md:gap-6">
-                      {/* Image 1 - Main Image */}
-                      <div>
-                        <label className="block mb-1.5 md:mb-2 text-xs md:text-sm font-semibold text-gray-700">
-                          Main Image *
-                        </label>
-                        <div className="relative">
-                          {!(frontendimage1 || cardDetails?.image1) ? (
-                            <label className="flex flex-col items-center justify-center w-full h-40 transition-all duration-300 border-2 border-gray-300 border-dashed cursor-pointer sm:h-48 rounded-xl hover:border-blue-500 bg-gray-50 hover:bg-blue-50">
-                              <div className="flex flex-col items-center justify-center pt-4 pb-5 sm:pt-5 sm:pb-6">
-                                <MdUpload className="w-8 h-8 mb-2 text-gray-400 sm:w-10 sm:h-10" />
-                                <p className="px-2 text-xs text-center text-gray-500 sm:text-sm">
-                                  Click to upload
-                                </p>
-                                <p className="text-[10px] sm:text-xs text-gray-400">
-                                  JPG, PNG, WEBP (Max 5MB)
-                                </p>
-                              </div>
-                              <input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                className="hidden"
-                                onChange={(e) =>
-                                  handleImageUpload(
-                                    e,
-                                    setfrontendImage1,
-                                    setbackendImage1,
-                                  )
-                                }
-                              />
-                            </label>
-                          ) : (
-                            <div className="relative">
-                              <img
-                                src={frontendimage1 || cardDetails?.image1}
-                                alt="Main property preview"
-                                className="object-cover w-full h-40 sm:h-48 rounded-xl"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  // Clear the image from state
-                                  setfrontendImage1(null);
-                                  setbackendImage1(null);
-                                  // Also clear the image URL from cardDetails to remove it completely
-                                  if (cardDetails?.image1) {
-                                    setCardDetails({
-                                      ...cardDetails,
-                                      image1: null,
-                                    });
-                                  }
-                                }}
-                                className="absolute p-1.5 sm:p-2 text-white transition-all duration-300 bg-red-500 rounded-full top-2 right-2 hover:bg-red-600 hover:scale-110"
-                                aria-label="Remove main image"
-                              >
-                                <FaTrash className="w-3 h-3 sm:w-4 sm:h-4" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Image 2 */}
-                      <div>
-                        <label className="block mb-1.5 md:mb-2 text-xs md:text-sm font-semibold text-gray-700">
-                          Image 2
-                        </label>
-                        <div className="relative">
-                          {!(frontendimage2 || cardDetails?.image2) ? (
-                            <label className="flex flex-col items-center justify-center w-full h-40 transition-all duration-300 border-2 border-gray-300 border-dashed cursor-pointer sm:h-48 rounded-xl hover:border-blue-500 bg-gray-50 hover:bg-blue-50">
-                              <div className="flex flex-col items-center justify-center pt-4 pb-5 sm:pt-5 sm:pb-6">
-                                <MdUpload className="w-8 h-8 mb-2 text-gray-400 sm:w-10 sm:h-10" />
-                                <p className="px-2 text-xs text-center text-gray-500 sm:text-sm">
-                                  Click to upload
-                                </p>
-                                <p className="text-[10px] sm:text-xs text-gray-400">
-                                  Optional (Max 5MB)
-                                </p>
-                              </div>
-                              <input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                className="hidden"
-                                onChange={(e) =>
-                                  handleImageUpload(
-                                    e,
-                                    setfrontendImage2,
-                                    setbackendImage2,
-                                  )
-                                }
-                              />
-                            </label>
-                          ) : (
-                            <div className="relative">
-                              <img
-                                src={frontendimage2 || cardDetails?.image2}
-                                alt="Property image 2 preview"
-                                className="object-cover w-full h-40 sm:h-48 rounded-xl"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setfrontendImage2(null);
-                                  setbackendImage2(null);
-                                  if (cardDetails?.image2) {
-                                    setCardDetails({
-                                      ...cardDetails,
-                                      image2: null,
-                                    });
-                                  }
-                                }}
-                                className="absolute p-1.5 sm:p-2 text-white transition-all duration-300 bg-red-500 rounded-full top-2 right-2 hover:bg-red-600 hover:scale-110"
-                                aria-label="Remove image 2"
-                              >
-                                <FaTrash className="w-3 h-3 sm:w-4 sm:h-4" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Image 3 */}
-                      <div>
-                        <label className="block mb-1.5 md:mb-2 text-xs md:text-sm font-semibold text-gray-700">
-                          Image 3
-                        </label>
-                        <div className="relative">
-                          {!(frontendimage3 || cardDetails?.image3) ? (
-                            <label className="flex flex-col items-center justify-center w-full h-40 transition-all duration-300 border-2 border-gray-300 border-dashed cursor-pointer sm:h-48 rounded-xl hover:border-blue-500 bg-gray-50 hover:bg-blue-50">
-                              <div className="flex flex-col items-center justify-center pt-4 pb-5 sm:pt-5 sm:pb-6">
-                                <MdUpload className="w-8 h-8 mb-2 text-gray-400 sm:w-10 sm:h-10" />
-                                <p className="px-2 text-xs text-center text-gray-500 sm:text-sm">
-                                  Click to upload
-                                </p>
-                                <p className="text-[10px] sm:text-xs text-gray-400">
-                                  Optional (Max 5MB)
-                                </p>
-                              </div>
-                              <input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                className="hidden"
-                                onChange={(e) =>
-                                  handleImageUpload(
-                                    e,
-                                    setfrontendImage3,
-                                    setbackendImage3,
-                                  )
-                                }
-                              />
-                            </label>
-                          ) : (
-                            <div className="relative">
-                              <img
-                                src={frontendimage3 || cardDetails?.image3}
-                                alt="Property image 3 preview"
-                                className="object-cover w-full h-40 sm:h-48 rounded-xl"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setfrontendImage3(null);
-                                  setbackendImage3(null);
-                                  if (cardDetails?.image3) {
-                                    setCardDetails({
-                                      ...cardDetails,
-                                      image3: null,
-                                    });
-                                  }
-                                }}
-                                className="absolute p-1.5 sm:p-2 text-white transition-all duration-300 bg-red-500 rounded-full top-2 right-2 hover:bg-red-600 hover:scale-110"
-                                aria-label="Remove image 3"
-                              >
-                                <FaTrash className="w-3 h-3 sm:w-4 sm:h-4" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <p className="mt-3 text-[10px] sm:text-xs text-center text-gray-500">
-                      * Main image is required. Upload high-quality images to
-                      attract more guests
-                    </p>
-                  </div>
-
-                  {/* Navigation Buttons */}
-                  <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
-                    <button
-                      type="submit"
-                      disabled={updating}
-                      className="flex-1 py-3 sm:py-4 px-4 sm:px-6 bg-gradient-to-r from-blue-600 to-blue-700 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transform hover:scale-[1.02] transition-all duration-300 flex items-center justify-center gap-2 text-sm sm:text-base"
-                    >
-                      <FaCheckCircle className="text-xs sm:text-sm" />
-                      {updating ? "Updating..." : "Update Listing"}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setUpdatePop(false)}
-                      className="px-6 py-3 text-sm font-semibold text-gray-700 transition-all duration-300 bg-gray-200 sm:px-8 sm:py-4 rounded-xl hover:bg-gray-300 sm:text-base"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
+                  <option value="instant">Instant Book</option>
+                  <option value="request">Host Approval</option>
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1 text-xs font-semibold text-gray-700">
+                  Cancellation Policy
+                </label>
+                <select
+                  value={cancellationPolicy}
+                  onChange={(e) => setCancellationPolicy(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl"
+                >
+                  <option value="flexible">Flexible</option>
+                  <option value="moderate">Moderate</option>
+                  <option value="strict">Strict</option>
+                </select>
               </div>
             </div>
           </div>
+
+          <div>
+            <p className="mb-2 text-xs font-semibold text-gray-700">Amenities</p>
+            <div className="flex flex-wrap gap-2">
+              {AMENITY_CHOICES(amenities, toggleAmenity)}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-semibold text-gray-700">
+              Standard Property Photos (All 3 required; click a photo to replace)
+            </p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {["image1", "image2", "image3"].map((key, idx) => (
+                <label
+                  key={key}
+                  className="relative block overflow-hidden border border-gray-200 cursor-pointer h-36 rounded-xl group"
+                >
+                  <img
+                    src={previews[key] || cardDetails?.[key]}
+                    alt={`Photo ${idx + 1}`}
+                    className="object-cover w-full h-full"
+                  />
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-white transition-opacity opacity-0 bg-black/50 group-hover:opacity-100">
+                    <MdUpload className="w-6 h-6" />
+                    <span className="text-xs font-semibold">Replace Photo {idx + 1}</span>
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => handleImagePick(key, e)}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={() => setShowMediaManagers((prev) => !prev)}
+              className="px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-xl hover:bg-blue-100"
+            >
+              {showMediaManagers ? "Hide 360° Tours & Video" : "Manage 360° Tours & Video"}
+            </button>
+            <div className="flex items-center gap-3 ml-auto">
+              <button
+                type="button"
+                onClick={() => setUpdatePop(false)}
+                className="px-5 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100 rounded-xl hover:bg-gray-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={updating}
+                className="flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:bg-blue-400"
+              >
+                <FaCheckCircle />
+                <span>{updating ? "Saving..." : "Save Changes"}</span>
+              </button>
+            </div>
+          </div>
+        </form>
+        {showMediaManagers && (
+          <div className="px-6 pb-6 space-y-5 border-t border-gray-100 pt-5 bg-gray-50/40">
+            <TourManager
+              listingId={cardDetails._id}
+              scenes={cardDetails.virtualTours || []}
+              onUpdated={(virtualTours) => {
+                const updated = { ...cardDetails, virtualTours };
+                setCardDetails(updated);
+                onUpdated?.(updated);
+              }}
+            />
+            <VideoManager
+              listingId={cardDetails._id}
+              video={cardDetails.propertyVideo}
+              onUpdated={(propertyVideo) => {
+                const updated = { ...cardDetails, propertyVideo };
+                setCardDetails(updated);
+                onUpdated?.(updated);
+              }}
+            />
+          </div>
         )}
-      </>
+      </div>
     </div>
+  );
+}
+
+const AMENITY_CHOICES = (amenities, toggleAmenity) =>
+  AMENITIES.map((a) => (
+    <button
+      key={a}
+      type="button"
+      onClick={() => toggleAmenity(a)}
+      className={`px-3 py-1 text-xs font-medium capitalize rounded-full border ${
+        amenities.includes(a)
+          ? "bg-blue-600 text-white border-blue-600"
+          : "bg-gray-50 text-gray-700 border-gray-200"
+      }`}
+    >
+      {a}
+    </button>
+  ));
+
+export default function EditingCard({ updatePopup, setUpdatePop, onUpdated }) {
+  const { cardDetails } = useContext(ListingDataContext);
+  if (!updatePopup || !cardDetails) return null;
+  return (
+    <EditingCardForm
+      key={cardDetails._id}
+      cardDetails={cardDetails}
+      setUpdatePop={setUpdatePop}
+      onUpdated={onUpdated}
+    />
   );
 }

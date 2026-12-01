@@ -1,170 +1,204 @@
-import React, { useContext, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import axios from "axios";
-
-import { GiConfirmed } from "react-icons/gi";
-import { FaCalendarCheck, FaUser, FaEnvelope, FaRupeeSign, FaCalendarAlt } from "react-icons/fa";
-import { MdOutlineVerified } from "react-icons/md";
-
-import { authDataContext } from "../context/Authcontext";
-
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import Navbar from "../components/Navbar";
+import { ErrorState } from "../components/common/UiPrimitives";
+import axiosClient, { getApiErrorMessage } from "../api/axiosClient";
 
 export default function BookingDetails() {
-    let { serverUrl } = useContext(authDataContext);
-    const { id } = useParams();
-    const [booking, setBooking] = useState(null);
-const [loading, setLoading] = useState(true);
+  const { id } = useParams();
+  const navigate = useNavigate();
 
-const getBooking = async () => {
-  try {
-    console.log("Booking ID:", id);
-    const result = await axios.get(`${serverUrl}/api/booking/listing/${id}`, {
-  withCredentials: true,
-});
+  const [booking, setBooking] = useState(null);
+  const [payments, setPayments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
 
-    console.log(result.data);
+  const loadDetails = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg("");
+    try {
+      const [bookingRes, payRes] = await Promise.all([
+        axiosClient.get(`/bookings/${id}`),
+        axiosClient.get(`/payments/booking/${id}`),
+      ]);
+      setBooking(bookingRes.data.booking);
+      setPayments(payRes.data.payments || []);
+    } catch (error) {
+      setErrorMsg(getApiErrorMessage(error, "Could not load booking receipt"));
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
-    setBooking(result.data);
-
-    setLoading(false);
-
-  } catch (error) {
-    console.log(error);
-
-    setLoading(false);
-  }
-};
-
-    console.log(booking);
-    const formatDate = (dateString) => {
-        if (!dateString) return "N/A";
-        return new Date(dateString).toLocaleDateString('en-IN', {
-            
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric'
-            
-        });
+  useEffect(() => {
+    let active = true;
+    Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setLoading(true);
+        setErrorMsg("");
+        return Promise.all([
+          axiosClient.get(`/bookings/${id}`),
+          axiosClient.get(`/payments/booking/${id}`),
+        ]);
+      })
+      .then((results) => {
+        if (!active || !results) return;
+        const [bookingRes, payRes] = results;
+        setBooking(bookingRes.data.booking);
+        setPayments(payRes.data.payments || []);
+      })
+      .catch((error) => {
+        if (active) setErrorMsg(getApiErrorMessage(error, "Could not load booking receipt"));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
+  }, [id]);
 
+  const formatDate = (dateString) => {
+    if (!dateString) return "N/A";
+    return new Date(dateString).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
 
-useEffect(() => {
-  getBooking();
-}, []);
-    return (
-        <div className="w-full max-w-3xl p-4 mx-auto sm:p-6 md:p-8">
-            <div className="overflow-hidden bg-white border border-gray-100 shadow-2xl rounded-3xl">
-                <div className="h-2 bg-gradient-to-r from-emerald-400 via-green-500 to-teal-500"></div>
-                <div className="px-6 py-8 text-center sm:px-8 sm:py-10 md:px-10 md:py-12 bg-gradient-to-b from-emerald-50/50 to-white">
-                    <div className="relative inline-block">
-                        <div className="absolute inset-0 rounded-full bg-emerald-400/20 blur-2xl animate-pulse"></div>
-                        <GiConfirmed className="relative w-20 h-20 mx-auto sm:w-24 sm:h-24 md:w-28 md:h-28 text-emerald-500 drop-shadow-lg" />
-                    </div>
-                    <h2 className="mt-4 text-2xl font-bold text-gray-800 sm:text-3xl md:text-4xl">
-                        🎉 Booking Confirmed!
-                    </h2>
-                    <p className="mt-2 text-sm text-gray-500 sm:text-base">
-                        Your reservation has been successfully confirmed
-                    </p>
-                    <div className="inline-flex items-center gap-2 mt-4 px-4 py-1.5 bg-emerald-100 rounded-full">
-                        <MdOutlineVerified className="w-4 h-4 text-emerald-600" />
-                        <span className="text-xs font-medium text-emerald-700">Confirmed</span>
-                    </div>
-                </div>
-
-                <div className="px-6 pb-6 sm:px-8 sm:pb-8 md:px-10 md:pb-10">
-                    <div className="p-4 mb-6 border border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl">
-                        <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
-                            <div className="flex items-center gap-2">
-                                <FaCalendarCheck className="w-4 h-4 text-blue-600" />
-                                <span className="text-sm font-semibold text-gray-600">Booking ID</span>
-                            </div>
-                            <span className="text-sm font-mono font-bold text-blue-700 bg-white px-4 py-1.5 rounded-lg shadow-sm border border-blue-100">
-                             {booking?._id || "N/A"}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div className="p-4 transition-shadow duration-300 border border-purple-100 bg-gradient-to-br from-purple-50 to-pink-50 rounded-2xl hover:shadow-md">
-                            <div className="flex items-center gap-2 mb-2">
-                                <FaUser className="w-4 h-4 text-purple-600" />
-                                <span className="text-xs font-semibold tracking-wider text-purple-700 uppercase">Owner</span>
-                            </div>
-                            <div className="flex items-center gap-2 mt-1">
-                                <FaEnvelope className="w-3.5 h-3.5 text-gray-400" />
-                                <span className="text-sm font-medium text-gray-700 truncate">
-                                    {booking?.host?.email || "N/A"}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="p-4 transition-shadow duration-300 border bg-gradient-to-br from-amber-50 to-yellow-50 rounded-2xl border-amber-100 hover:shadow-md">
-                            <div className="flex items-center gap-2 mb-2">
-                                <FaRupeeSign className="w-4 h-4 text-amber-600" />
-                                <span className="text-xs font-semibold tracking-wider uppercase text-amber-700">Total Rent</span>
-                            </div>
-                            <div className="flex items-baseline gap-1 mt-1">
-                                <span className="text-2xl font-bold text-gray-800">₹</span>
-                                <span className="text-2xl font-bold text-gray-800">
-                                    {booking?.totalRent || "0"}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="p-4 transition-shadow duration-300 border bg-gradient-to-br from-emerald-50 to-teal-50 rounded-2xl border-emerald-100 hover:shadow-md">
-                            <div className="flex items-center gap-2 mb-2">
-                                <FaCalendarAlt className="w-4 h-4 text-emerald-600" />
-                                <span className="text-xs font-semibold tracking-wider uppercase text-emerald-700">Check In</span>
-                            </div>
-                            <span className="text-sm font-semibold text-gray-700">
-                                {formatDate(booking?.checkIn)}
-                            </span>
-                        </div>
-
-                        <div className="p-4 transition-shadow duration-300 border bg-gradient-to-br from-rose-50 to-red-50 rounded-2xl border-rose-100 hover:shadow-md">
-                            <div className="flex items-center gap-2 mb-2">
-                                <FaCalendarAlt className="w-4 h-4 text-rose-600" />
-                                <span className="text-xs font-semibold tracking-wider uppercase text-rose-700">Check Out</span>
-                            </div>
-                            <span className="text-sm font-semibold text-gray-700">
-                                {formatDate(booking?.checkOut)}
-                            </span>
-                        </div>
-                    </div>
-
-                    {booking?.checkIn && booking?.checkOut && (
-                        <div className="p-4 mt-6 border border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl">
-                            <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
-                                <span className="text-sm font-medium text-gray-600">
-                                    📅 Booking Duration
-                                </span>
-                                <span className="text-sm font-bold text-blue-700">
-                                    {Math.ceil(
-                                        (new Date(booking.checkOut) - new Date(booking.checkIn)) / 
-                                        (1000 * 60 * 60 * 24)
-                                    )} days
-                                </span>
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="flex flex-col gap-3 mt-6 sm:flex-row">
-                        <button 
-                            onClick={() => window.print()}
-                            className="flex-1 px-6 py-3 text-sm font-semibold text-gray-700 transition-all duration-300 bg-gray-100 rounded-xl hover:bg-gray-200 hover:shadow-md"
-                        >
-                            🖨️ Print Details
-                        </button>
-                        <button 
-                            onClick={() => window.location.href = "/"}
-                            className="flex-1 px-6 py-3 text-sm font-semibold text-white transition-all duration-300 bg-gradient-to-r from-emerald-500 to-green-600 rounded-xl hover:shadow-lg hover:shadow-emerald-500/30 hover:scale-[1.02]"
-                        >
-                            🏠 Back to Home
-                        </button>
-                    </div>
-                </div>
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <Navbar showCategories={false} />
+      <main className="max-w-3xl px-4 py-8 mx-auto">
+        {loading ? (
+          <div className="h-72 bg-gray-200 animate-pulse rounded-2xl" />
+        ) : errorMsg || !booking ? (
+          <ErrorState message={errorMsg || "Booking not found"} onRetry={loadDetails} />
+        ) : (
+          <div className="p-6 space-y-6 bg-white border border-gray-200 shadow-lg rounded-3xl md:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-gray-100">
+              <div>
+                <p className="text-xs font-bold tracking-wider text-blue-600 uppercase">
+                  Simulated Reservation Receipt
+                </p>
+                <h1 className="text-2xl font-bold text-gray-900">
+                  {booking.listing?.title || "Booking Details"}
+                </h1>
+              </div>
+              <span className="px-3 py-1 text-xs font-bold text-emerald-800 uppercase rounded-full bg-emerald-100">
+                {booking.status}
+              </span>
             </div>
-        </div>
-    );
+
+            <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+              <div className="p-3 bg-gray-50 rounded-xl">
+                <p className="text-xs text-gray-500">Booking ID</p>
+                <p className="font-mono text-xs font-bold text-gray-800">{booking._id}</p>
+              </div>
+              <div className="p-3 bg-gray-50 rounded-xl">
+                <p className="text-xs text-gray-500">Host</p>
+                <p className="font-semibold text-gray-800">
+                  {booking.host?.name} ({booking.host?.email})
+                </p>
+              </div>
+              <div className="p-3 bg-gray-50 rounded-xl">
+                <p className="text-xs text-gray-500">Check In</p>
+                <p className="font-semibold text-gray-800">{formatDate(booking.checkIn)}</p>
+              </div>
+              <div className="p-3 bg-gray-50 rounded-xl">
+                <p className="text-xs text-gray-500">Check Out</p>
+                <p className="font-semibold text-gray-800">{formatDate(booking.checkOut)}</p>
+              </div>
+            </div>
+
+            {booking.priceBreakdown && (
+              <div className="p-4 space-y-2 text-sm border border-gray-200 bg-slate-50 rounded-2xl">
+                <p className="text-xs font-bold text-gray-600 uppercase">
+                  Price Breakdown ({booking.priceBreakdown.pricingModel})
+                </p>
+                <div className="flex justify-between">
+                  <span>Base Rent ({booking.nights} nights)</span>
+                  <span>₹{booking.priceBreakdown.baseAmount.toLocaleString()}</span>
+                </div>
+                {booking.priceBreakdown.discountAmount > 0 && (
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Discount ({booking.priceBreakdown.discountPercent}%)</span>
+                    <span>-₹{booking.priceBreakdown.discountAmount.toLocaleString()}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span>Service Fee (7%)</span>
+                  <span>₹{booking.priceBreakdown.serviceFee.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Taxes (7%)</span>
+                  <span>₹{booking.priceBreakdown.tax.toLocaleString()}</span>
+                </div>
+                {booking.priceBreakdown.securityDeposit > 0 && (
+                  <div className="flex justify-between">
+                    <span>Security Deposit</span>
+                    <span>₹{booking.priceBreakdown.securityDeposit.toLocaleString()}</span>
+                  </div>
+                )}
+                <div className="flex justify-between pt-2 text-base font-bold border-t border-gray-200">
+                  <span>Total (Simulated Test Payment)</span>
+                  <span className="text-blue-700">
+                    ₹{booking.priceBreakdown.totalAmount.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {payments.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-gray-600 uppercase">
+                  Simulated Payment Transactions (No Real Money Charged)
+                </p>
+                {payments.map((p) => (
+                  <div
+                    key={p._id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs border border-gray-200 rounded-xl"
+                  >
+                    <span className="font-mono font-semibold text-gray-800">{p.transactionRef}</span>
+                    <span className="uppercase text-gray-600">{p.method}</span>
+                    <span className="font-bold text-gray-900">
+                      {p.status.toUpperCase()} — ₹{p.amount.toLocaleString()} (Simulated)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-3">
+              {booking.status === "pending_payment" && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/checkout/${booking._id}`)}
+                  className="flex-1 py-3 text-sm font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700"
+                >
+                  Complete / Retry Simulated Payment
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 py-3 text-sm font-semibold text-gray-700 bg-gray-100 rounded-xl hover:bg-gray-200"
+              >
+                Print Receipt
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/my-bookings")}
+                className="flex-1 py-3 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700"
+              >
+                Back to My Bookings
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
 }
