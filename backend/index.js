@@ -6,8 +6,6 @@ import createApp from "./app.js";
 const startServer = async () => {
   const env = getEnv();
   await connectDb(env.MONGODB_URI);
-  
-  
   const app = createApp();
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, "Server started");
